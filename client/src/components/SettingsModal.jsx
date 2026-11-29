@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { soundManager } from '../audio/soundManager.js';
+import { exitGame } from '../api/providerSdk.js';
 
 export const SettingsModal = ({
   isOpen,
@@ -23,6 +24,7 @@ export const SettingsModal = ({
   onOpenHistory,
   onOpenAuth,
   onLogout,
+  launchSession = null,
 }) => {
   if (!isOpen) return null;
 
@@ -59,11 +61,16 @@ export const SettingsModal = ({
             <UserIcon className="w-6 h-6 text-slate-950" />
           </div>
           <div className="flex-1 min-w-0">
-            <h3 className="font-bold text-slate-100 text-sm truncate" title={user?.email || 'Demo Explorer'}>
-              {user?.email || 'Demo Explorer'}
+            <h3 className="font-bold text-slate-100 text-sm truncate" title={launchSession?.username || user?.email || 'Demo Explorer'}>
+              {launchSession?.username || user?.email || 'Demo Explorer'}
             </h3>
             <div className="flex items-center space-x-1.5 mt-1">
-              {user?.isGuest ? (
+              {launchSession?.token ? (
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[10px] font-bold border border-emerald-500/30 uppercase tracking-wider flex items-center space-x-1">
+                  <ShieldCheck className="w-3 h-3 inline" />
+                  <span>{launchSession.partnerCode || 'Operator'} Session</span>
+                </span>
+              ) : !user || user.isGuest ? (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[10px] font-bold border border-amber-500/30 uppercase tracking-wider">
                   Guest Demo
                 </span>
@@ -224,9 +231,27 @@ export const SettingsModal = ({
             </button>
           </div>
 
-          {/* Sign In / Save Progress or Logout Button */}
+          {/* Sign In / Save Progress or Logout Button (hidden in operator launch mode unless closeUrl is set) */}
           <div className="pt-1">
-            {user?.isGuest ? (
+            {launchSession?.token ? (
+              launchSession.closeUrl ? (
+                <button
+                  onClick={() => {
+                    soundManager.playButtonClick();
+                    exitGame(launchSession.closeUrl);
+                  }}
+                  className="w-full py-3 rounded-2xl text-slate-950 font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center space-x-2 hover:brightness-110 active:scale-95"
+                  style={{
+                    background: 'linear-gradient(180deg, #fde047 0%, #f59e0b 55%, #d97706 100%)',
+                    border: '2px solid #fef08a',
+                    boxShadow: '0 4px 14px rgba(217, 119, 6, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+                  }}
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Exit to Lobby</span>
+                </button>
+              ) : null
+            ) : !user || user.isGuest ? (
               <button
                 onClick={() => {
                   soundManager.playButtonClick();

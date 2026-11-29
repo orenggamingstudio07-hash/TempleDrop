@@ -48,6 +48,8 @@ class ProviderSdkBridge {
     const headers = { 'X-Launch-Token': launch.token };
     if (launch.partnerCode) headers['X-Partner-Code'] = launch.partnerCode;
     if (launch.gid) headers['X-Launch-Gid'] = launch.gid;
+    if (launch.username) headers['X-Launch-Username'] = launch.username;
+    if (launch.userId) headers['X-Launch-User-Id'] = launch.userId;
     return headers;
   }
 

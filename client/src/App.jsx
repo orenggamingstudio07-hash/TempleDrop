@@ -696,6 +696,7 @@ export const App = () => {
           setUser(null);
           queryClient.invalidateQueries({ queryKey: ['gameState'] });
         }}
+        launchSession={launchSession}
       />
 
       <AuthModal

@@ -49,10 +49,15 @@ public class CsrfFilter extends OncePerRequestFilter {
         }
 
         String path = request.getRequestURI();
-        if (path.startsWith("/api/")
+        String launchToken = request.getHeader("X-Launch-Token");
+        boolean hasLaunchHeader = launchToken != null && !launchToken.isBlank();
+
+        if (!hasLaunchHeader
+            && path.startsWith("/api/")
             && !SAFE_METHODS.contains(request.getMethod())
             && !EXEMPT_PATHS.contains(path)
-            && path.startsWith("/api/game") && !"/api/game/history".equals(path)) {
+            && path.startsWith("/api/game") && !"/api/game/history".equals(path)
+            && !path.startsWith("/api/game/launch/")) {
 
             String headerToken = request.getHeader(CsrfService.CSRF_HEADER_NAME);
             if (!csrfService.verifyToken(headerToken, effectiveSession)) {
