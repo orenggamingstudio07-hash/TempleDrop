@@ -22,6 +22,6 @@ COPY --from=client-build /app/client/dist /app/client/dist
 
 ENV NODE_ENV=production
 ENV SERVE_CLIENT_DIST=true
-EXPOSE 5000
+EXPOSE 5008
 
 ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
