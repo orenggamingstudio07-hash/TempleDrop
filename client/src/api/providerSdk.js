@@ -106,6 +106,7 @@ class ProviderSdkBridge {
     this.session = null;
     this.launchSession = null;
     this.authoritativeBalanceCents = null;
+    this.opsEnabled = false;
     this.initialized = false;
     this.tableCreated = false;
     this.activeRoundId = null;
@@ -166,6 +167,7 @@ class ProviderSdkBridge {
           sessionExpired = true;
         } else if (launchRes.ok) {
           const launchData = await launchRes.json();
+          this.opsEnabled = Boolean(launchData?.opsEnabled);
           if (typeof launchData?.authoritativeBalanceCents === 'number') {
             this.authoritativeBalanceCents = launchData.authoritativeBalanceCents;
           }
@@ -185,6 +187,7 @@ class ProviderSdkBridge {
       this.initialized = true;
       return {
         ...launch,
+        opsEnabled: this.opsEnabled,
         authoritativeBalanceCents: this.authoritativeBalanceCents,
       };
     }

@@ -14,6 +14,7 @@ public class AppProperties {
     private boolean serveStatic = true;
     private String adminUsername = "";
     private String adminPassword = "";
+    private boolean opsEnabled = false;
     private String operationsApiUrl = "";
     private String internalServiceKey = "";
 
@@ -40,6 +41,9 @@ public class AppProperties {
 
     public String getAdminPassword() { return adminPassword; }
     public void setAdminPassword(String adminPassword) { this.adminPassword = adminPassword; }
+
+    public boolean isOpsEnabled() { return opsEnabled; }
+    public void setOpsEnabled(boolean opsEnabled) { this.opsEnabled = opsEnabled; }
 
     public String getOperationsApiUrl() { return operationsApiUrl; }
     public void setOperationsApiUrl(String operationsApiUrl) { this.operationsApiUrl = operationsApiUrl; }

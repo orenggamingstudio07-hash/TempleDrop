@@ -55,6 +55,7 @@ export const App = () => {
   const [payoutCapReached, setPayoutCapReached] = useState(false);
   const [dropError, setDropError] = useState(null);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [opsEnabled, setOpsEnabled] = useState(false);
   const [launchBootReady, setLaunchBootReady] = useState(() => !Boolean(launchSession?.token));
   const pendingDropSettlementRef = useRef(null);
 
@@ -91,6 +92,9 @@ export const App = () => {
       if (res?.sessionExpired) {
         setSessionExpired(true);
         return;
+      }
+      if (typeof res?.opsEnabled === 'boolean') {
+        setOpsEnabled(res.opsEnabled);
       }
       if (typeof res?.authoritativeBalanceCents === 'number') {
         setWallet((prev) => ({ ...prev, balanceCents: res.authoritativeBalanceCents }));
@@ -249,8 +253,8 @@ export const App = () => {
     setBallsToAnimate(null);
 
     const prevBalance = wallet.balanceCents;
-    const isOperationsLaunch = Boolean(launchSession?.token && launchSession?.partnerCode);
-    // In demo mode optimistically deduct bet; in operations launch mode wait for authoritative 2052 balance
+    const isOperationsLaunch = Boolean(opsEnabled && launchSession?.token && launchSession?.partnerCode);
+    // In local/OPS_ENABLED=false mode optimistically deduct bet; in live ops mode wait for authoritative 2052 balance
     if (!isOperationsLaunch) {
       setWallet((prev) => ({
         ...prev,
@@ -583,7 +587,7 @@ export const App = () => {
   ]);
 
   const canRefill =
-    !launchSession?.token &&
+    !(opsEnabled && launchSession?.token) &&
     wallet.balanceCents < GAME_CONFIG.MIN_BET_CENTS &&
     pendingFeatures.length === 0 &&
     !activeBonus;

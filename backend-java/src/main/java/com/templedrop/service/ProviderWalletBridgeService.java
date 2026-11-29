@@ -44,7 +44,14 @@ public class ProviderWalletBridgeService {
         this.appProperties = appProperties;
     }
 
+    public boolean isOpsEnabled() {
+        return appProperties.isOpsEnabled();
+    }
+
     public AdminDtos.PublicProviderConfigResponse getActivePublicConfig() {
+        if (!isOpsEnabled()) {
+            return new AdminDtos.PublicProviderConfigResponse(false, null, null, null, null, null);
+        }
         Optional<ProviderConfigDocument> docOpt = resolveActiveProvider(null);
         if (docOpt.isPresent()) {
             ProviderConfigDocument doc = docOpt.get();
@@ -140,6 +147,9 @@ public class ProviderWalletBridgeService {
     }
 
     private ProviderGameServerSDK buildSdk(String providerCode) {
+        if (!isOpsEnabled()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Operations integration is disabled (OPS_ENABLED=false)");
+        }
         Optional<ProviderConfigDocument> docOpt = resolveActiveProvider(providerCode);
         if (docOpt.isPresent()) {
             ProviderConfigDocument doc = docOpt.get();
@@ -186,6 +196,9 @@ public class ProviderWalletBridgeService {
         String partnerCode,
         Map<String, Object> payload
     ) {
+        if (!isOpsEnabled()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Operations integration is disabled (OPS_ENABLED=false)");
+        }
         Optional<ProviderConfigDocument> docOpt = resolveActiveProvider(partnerCode);
         String baseUrl = docOpt.map(ProviderConfigDocument::getProviderApiUrl)
             .filter(u -> u != null && !u.isBlank())
@@ -266,6 +279,9 @@ public class ProviderWalletBridgeService {
     }
 
     public boolean hasOperationsConfig(String partnerCode) {
+        if (!isOpsEnabled()) {
+            return false;
+        }
         Optional<ProviderConfigDocument> docOpt = resolveActiveProvider(partnerCode);
         if (docOpt.isPresent()) {
             ProviderConfigDocument doc = docOpt.get();
@@ -439,6 +455,7 @@ public class ProviderWalletBridgeService {
 
         Map<String, Object> ack = new LinkedHashMap<>();
         ack.put("accepted", true);
+        ack.put("opsEnabled", isOpsEnabled());
         ack.put("partnerCode", partnerCode.isBlank() ? null : partnerCode);
         ack.put("gid", gid.isBlank() ? null : gid);
         ack.put("gameCode", gameCode);
@@ -448,7 +465,7 @@ public class ProviderWalletBridgeService {
         ack.put("lang", lang);
         ack.put("extsess", extsess.isBlank() ? null : extsess);
         ack.put("closeUrl", closeUrl.isBlank() ? null : closeUrl);
-        ack.put("providerConfigured", provider.isPresent());
+        ack.put("providerConfigured", isOpsEnabled() && provider.isPresent());
         if (authoritativeBalanceCents != null) {
             ack.put("authoritativeBalanceCents", authoritativeBalanceCents);
         }

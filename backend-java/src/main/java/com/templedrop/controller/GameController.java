@@ -67,6 +67,7 @@ public class GameController {
         config.put("STEPS_COUNT", GameConfig.STEPS_COUNT);
         config.put("BUMPER_PEGS", GameConfig.BUMPER_PEGS);
         config.put("INITIAL_BALANCE_CENTS", GameConfig.INITIAL_BALANCE_CENTS);
+        config.put("OPS_ENABLED", providerWalletBridgeService.isOpsEnabled());
         config.put("GAME_ENABLED", live.isGameEnabled());
         config.put("CONFIG_VERSION", live.getVersion());
         config.put("MIN_BET_CENTS", live.getMinBetCents());
@@ -337,7 +338,7 @@ public class GameController {
         @AuthenticationPrincipal AuthenticatedUser authUser,
         @RequestHeader(value = "X-Launch-Token", required = false) String launchToken
     ) {
-        if (launchToken != null && !launchToken.isBlank()) {
+        if (launchToken != null && !launchToken.isBlank() && providerWalletBridgeService.isOpsEnabled()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Demo refill is disabled during operator sessions");
         }
         return gameService.refillWallet(authUser.userObjectId());

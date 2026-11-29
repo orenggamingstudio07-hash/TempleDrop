@@ -40,8 +40,9 @@ class LaunchBootTest {
         SecurityContextHolder.clearContext();
     }
 
-    private ProviderWalletBridgeService createBridgeWithOperationsEnv() {
+    private ProviderWalletBridgeService createBridgeWithOperationsEnv(boolean opsEnabled) {
         AppProperties props = new AppProperties();
+        props.setOpsEnabled(opsEnabled);
         props.setOperationsApiUrl("https://ops.example.test");
         props.setInternalServiceKey("gt_int_test_key");
         ProviderConfigRepository repo = mock(ProviderConfigRepository.class);
@@ -49,6 +50,10 @@ class LaunchBootTest {
         when(repo.findFirstByEnabledTrueAndIsDefaultTrue()).thenReturn(Optional.empty());
         when(repo.findFirstByEnabledTrueOrderByUpdatedAtDesc()).thenReturn(Optional.empty());
         return spy(new ProviderWalletBridgeService(repo, new ObjectMapper(), props));
+    }
+
+    private ProviderWalletBridgeService createBridgeWithOperationsEnv() {
+        return createBridgeWithOperationsEnv(true);
     }
 
     @Test
@@ -203,5 +208,31 @@ class LaunchBootTest {
                 && "ALPHA-TEST".equals(payload.get("partner_code"))
                 && "bonus".equals(payload.get("game_type"))
         ));
+    }
+
+    @Test
+    void opsDisabledSkipsAllOperationsCallsEvenWithEnvConfigured() {
+        ProviderWalletBridgeService bridge = createBridgeWithOperationsEnv(false);
+
+        assertFalse(bridge.isOpsEnabled());
+        assertFalse(bridge.hasOperationsConfig("ALPHA-TEST"));
+        assertFalse(bridge.isOperationsLaunch("tok-1", "ALPHA-TEST"));
+        assertFalse(bridge.getActivePublicConfig().enabled());
+
+        Map<String, Object> ack = bridge.registerLaunchSession(Map.of(
+            "token", "tok-1",
+            "partner_code", "ALPHA-TEST",
+            "username", "Player1"
+        ));
+        assertEquals(true, ack.get("accepted"));
+        assertEquals(false, ack.get("opsEnabled"));
+        assertEquals(false, ack.get("providerConfigured"));
+        assertNull(ack.get("authoritativeBalanceCents"));
+        verify(bridge, never()).fetchOperationsBalance(anyString(), anyString());
+
+        ApiException ex = assertThrows(ApiException.class, () ->
+            bridge.callOperationsWallet("/credit-transfer", "ALPHA-TEST", Map.of())
+        );
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatus());
     }
 }
