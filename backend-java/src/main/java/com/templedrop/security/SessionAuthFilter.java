@@ -38,25 +38,25 @@ public class SessionAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
         throws ServletException, IOException {
 
-        String token = extractSessionToken(request);
+        String launchToken = request.getHeader("X-Launch-Token");
         boolean authenticated = false;
-        if (token != null && !token.isBlank()) {
-            Optional<SessionDocument> sessionOpt = sessionRepository.findByTokenAndExpiresAtAfter(token, Instant.now());
-            if (sessionOpt.isPresent()) {
-                SessionDocument session = sessionOpt.get();
-                Optional<UserDocument> userOpt = userRepository.findById(session.getUserId().toHexString());
-                if (userOpt.isPresent()) {
-                    setAuth(userOpt.get(), session.getUserId());
-                    authenticated = true;
-                }
-            }
+        if (launchToken != null && !launchToken.isBlank()) {
+            UserDocument launchUser = resolveOrCreateLaunchUser(request, launchToken.trim());
+            setAuth(launchUser, new org.bson.types.ObjectId(launchUser.getId()));
+            authenticated = true;
         }
 
         if (!authenticated) {
-            String launchToken = request.getHeader("X-Launch-Token");
-            if (launchToken != null && !launchToken.isBlank()) {
-                UserDocument launchUser = resolveOrCreateLaunchUser(request, launchToken.trim());
-                setAuth(launchUser, new org.bson.types.ObjectId(launchUser.getId()));
+            String token = extractSessionToken(request);
+            if (token != null && !token.isBlank()) {
+                Optional<SessionDocument> sessionOpt = sessionRepository.findByTokenAndExpiresAtAfter(token, Instant.now());
+                if (sessionOpt.isPresent()) {
+                    SessionDocument session = sessionOpt.get();
+                    Optional<UserDocument> userOpt = userRepository.findById(session.getUserId().toHexString());
+                    if (userOpt.isPresent()) {
+                        setAuth(userOpt.get(), session.getUserId());
+                    }
+                }
             }
         }
 

@@ -1,6 +1,62 @@
 import { ProviderGameSDK } from '@gamotech/game-sdk-client';
 
-const API_BASE = import.meta.env.VITE_API_URL || '';
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+
+const CURRENCY_SYMBOLS = {
+  INR: '₹',
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+  BDT: '৳',
+  PKR: '₨',
+  NPR: '₨',
+  LKR: 'Rs',
+  THB: '฿',
+  PHP: '₱',
+  VND: '₫',
+  JPY: '¥',
+  CNY: '¥',
+  KRW: '₩',
+  IDR: 'Rp',
+  MYR: 'RM',
+  TRY: '₺',
+  BRL: 'R$',
+  NGN: '₦',
+  RUB: '₽',
+  AED: 'AED',
+  SAR: 'SAR',
+};
+
+export function getCurrencySymbol(currencyCode = 'INR') {
+  const code = String(currencyCode || 'INR').trim().toUpperCase();
+  if (CURRENCY_SYMBOLS[code]) {
+    return CURRENCY_SYMBOLS[code];
+  }
+  try {
+    const parts = new Intl.NumberFormat('en', {
+      style: 'currency',
+      currency: code,
+      currencyDisplay: 'narrowSymbol',
+    }).formatToParts(0);
+    const sym = parts.find((p) => p.type === 'currency')?.value;
+    if (sym) return sym;
+  } catch {
+    // Invalid or non-ISO code falls back to the code itself
+  }
+  return code || '₹';
+}
+
+export function isSessionExpiredError(err) {
+  if (!err) return false;
+  const msg = String(err.message || err).toUpperCase();
+  return (
+    err.status === 401 ||
+    msg.includes('SESSION_EXPIRED') ||
+    msg.includes('ERR-0011') ||
+    msg.includes('ERR-0012') ||
+    msg.includes('ERR-0013')
+  );
+}
 
 export function parseLaunchSession(search = typeof window !== 'undefined' ? window.location.search : '') {
   if (!search) return null;
@@ -8,26 +64,39 @@ export function parseLaunchSession(search = typeof window !== 'undefined' ? wind
   const token = params.get('token') || params.get('sessionToken');
   if (!token) return null;
 
+  const rawCurrency = (params.get('currency') || 'INR').trim().toUpperCase();
+  const rawLang = (params.get('lang') || 'en').trim().toLowerCase();
+
   return {
-    token,
-    partnerCode: params.get('partner_code') || '',
-    gid: params.get('gid') || '',
-    gameCode: params.get('game_code') || 'temple-drop',
-    username: params.get('username') || '',
-    userId: params.get('user_id') || '',
-    currency: params.get('currency') || 'INR',
-    lang: (params.get('lang') || 'en').toLowerCase(),
-    extsess: params.get('extsess') || '',
-    closeUrl: params.get('close_url') || '',
+    token: token.trim(),
+    partnerCode: (params.get('partner_code') || '').trim().toUpperCase(),
+    gid: (params.get('gid') || '').trim(),
+    gameCode: (params.get('game_code') || 'temple-drop').trim() || 'temple-drop',
+    username: (params.get('username') || '').trim(),
+    userId: (params.get('user_id') || '').trim(),
+    currency: rawCurrency || 'INR',
+    lang: rawLang || 'en',
+    extsess: (params.get('extsess') || '').trim(),
+    closeUrl: (params.get('close_url') || '').trim(),
   };
 }
 
 export function exitGame(closeUrl) {
   if (!closeUrl) return window.close();
+  let safeUrl = null;
   try {
-    (window.top || window).location.href = closeUrl;
+    const parsed = new URL(closeUrl, typeof window !== 'undefined' ? window.location.origin : 'https://localhost');
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      safeUrl = parsed.toString();
+    }
   } catch {
-    window.location.href = closeUrl;
+    return window.close();
+  }
+  if (!safeUrl) return window.close();
+  try {
+    (window.top || window).location.href = safeUrl;
+  } catch {
+    window.location.href = safeUrl;
   }
 }
 
@@ -48,8 +117,12 @@ class ProviderSdkBridge {
     const headers = { 'X-Launch-Token': launch.token };
     if (launch.partnerCode) headers['X-Partner-Code'] = launch.partnerCode;
     if (launch.gid) headers['X-Launch-Gid'] = launch.gid;
+    if (launch.gameCode) headers['X-Launch-Game-Code'] = launch.gameCode;
     if (launch.username) headers['X-Launch-Username'] = launch.username;
     if (launch.userId) headers['X-Launch-User-Id'] = launch.userId;
+    if (launch.currency) headers['X-Launch-Currency'] = launch.currency;
+    if (launch.lang) headers['X-Launch-Lang'] = launch.lang;
+    if (launch.extsess) headers['X-Launch-Extsess'] = launch.extsess;
     return headers;
   }
 
@@ -62,6 +135,9 @@ class ProviderSdkBridge {
   getLaunchSession() {
     if (!this.launchSession) {
       this.launchSession = parseLaunchSession();
+      if (this.launchSession?.lang && typeof document !== 'undefined') {
+        document.documentElement.lang = this.launchSession.lang;
+      }
     }
     return this.launchSession;
   }
@@ -76,8 +152,9 @@ class ProviderSdkBridge {
     }
 
     const launch = this.getLaunchSession();
+    let sessionExpired = false;
     if (launch?.token) {
-      // Forward launch session token to our game backend only (never call /api/v1/wallet/* from browser)
+      // Forward launch session parameters to our game backend only (never call /api/v1/wallet/* from browser)
       try {
         const launchRes = await fetch(`${API_BASE}/api/game/launch/session`, {
           method: 'POST',
@@ -85,15 +162,22 @@ class ProviderSdkBridge {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(launch),
         });
-        if (launchRes.ok) {
+        if (launchRes.status === 401) {
+          sessionExpired = true;
+        } else if (launchRes.ok) {
           const launchData = await launchRes.json();
           if (typeof launchData?.authoritativeBalanceCents === 'number') {
             this.authoritativeBalanceCents = launchData.authoritativeBalanceCents;
           }
         }
       } catch {
-        // Best-effort launch registration
+        // Keep launch non-fatal on transient local errors
       }
+    }
+
+    if (sessionExpired) {
+      this.initialized = true;
+      return { ...launch, sessionExpired: true };
     }
 
     const params = new URLSearchParams(window.location.search);
@@ -150,17 +234,11 @@ class ProviderSdkBridge {
     const targetRoundId = roundId || this.activeRoundId;
     if (!targetRoundId) return;
     try {
-      await this.sdk.endRound({
-        roundId: targetRoundId,
-        result: result || (payout > 0 ? 'WIN' : 'LOSS'),
-        payout: payout ?? 0,
-      });
+      await this.sdk.endRound({ roundId: targetRoundId, payout, result });
     } catch {
-      // Best-effort telemetry
+      // Non-fatal telemetry failure
     } finally {
-      if (this.activeRoundId === targetRoundId) {
-        this.activeRoundId = null;
-      }
+      this.activeRoundId = null;
     }
   }
 }

@@ -8,6 +8,7 @@ export const SpinMeter = ({
   onOpenWheel,
   disabled = false,
   hideLabel = false,
+  t = (_k, fallback) => fallback || _k,
 }) => {
   const percent = Math.min(100, (spinPoints / 10) * 100);
   const isReady = pendingSpinsCount > 0 || spinPoints >= 10;
@@ -29,7 +30,7 @@ export const SpinMeter = ({
       {!hideLabel && (
         <div className="flex items-center space-x-1 mb-1">
           <span className="text-[11px] font-bold uppercase tracking-wider text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
-            FREE SPIN
+            {t('freeSpinLabel', 'FREE SPIN')}
           </span>
           {pendingSpinsCount > 0 && (
             <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black animate-bounce shadow-glow-gold">

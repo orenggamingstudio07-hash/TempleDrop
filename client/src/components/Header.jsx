@@ -18,6 +18,7 @@ import { exitGame } from '../api/providerSdk.js';
 export const Header = ({
   user,
   balanceCents,
+  isBalanceLoading = false,
   avatarIcon,
   onOpenHowToPlay,
   onOpenSettings,
@@ -25,6 +26,7 @@ export const Header = ({
   canRefill,
   currencySymbol = '₹',
   launchSession = null,
+  t = (_k, fallback) => fallback || _k,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -92,7 +94,7 @@ export const Header = ({
           aria-label="How to play instructions"
         >
           <HelpCircle className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-slate-950 shrink-0" />
-          <span className="hidden sm:inline">How to play?</span>
+          <span className="hidden sm:inline">{t('howToPlay', 'How to play?')}</span>
         </button>
       </div>
 
@@ -101,12 +103,22 @@ export const Header = ({
         {/* Balance Display */}
         <div className="flex items-center space-x-1 sm:space-x-1.5 bg-slate-900/95 border-2 border-amber-600 rounded-xl px-2 sm:px-3 py-1 sm:py-1.5 shadow-inner">
           <span className="text-xs sm:text-sm font-black font-mono text-white tracking-wide">
-            {centsToCredits(balanceCents)}
+            {isBalanceLoading ? '--.--' : centsToCredits(balanceCents)}
           </span>
           <svg viewBox="0 0 24 24" className="w-4 h-4 sm:w-4.5 sm:h-4.5 inline-block drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)] shrink-0">
             <circle cx="12" cy="12" r="10" stroke="#f59e0b" strokeWidth="2" fill="#fbbf24" />
             <circle cx="12" cy="12" r="7.5" stroke="#b45309" strokeWidth="1.2" fill="#f59e0b" />
-            <text x="12" y="16.5" textAnchor="middle" fontSize="12" fontWeight="900" fill="#451a03" fontFamily="sans-serif">₹</text>
+            <text
+              x="12"
+              y="16"
+              textAnchor="middle"
+              fontSize={currencySymbol.length > 2 ? '6.5' : currencySymbol.length > 1 ? '9.5' : '12'}
+              fontWeight="900"
+              fill="#451a03"
+              fontFamily="sans-serif"
+            >
+              {currencySymbol}
+            </text>
           </svg>
 
           {canRefill && (
@@ -172,7 +184,7 @@ export const Header = ({
           }}
           aria-label="Player profile and settings"
         >
-          <span className="text-sm font-bold hidden md:inline text-slate-950">
+          <span className="text-sm font-bold hidden sm:inline text-slate-950">
             {displayName}
           </span>
           <User className="w-4 h-4 text-slate-950" />

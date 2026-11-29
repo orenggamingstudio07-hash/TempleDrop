@@ -36,6 +36,8 @@ export const GameStage = ({
   onStopAutoDrop,
   lastWinCents = 0,
   currencySymbol = '₹',
+  isBooting = false,
+  t = (_k, fallback) => fallback || _k,
 }) => {
   // Flash states for the 15 chutes and slots
   const [activeSlotFlashes, setActiveSlotFlashes] = useState({});
@@ -145,7 +147,7 @@ export const GameStage = ({
           <div className="flex items-center">
             <label className="flex items-center space-x-2.5 cursor-pointer bg-[#131b2e] border border-slate-700/80 rounded-xl px-3.5 py-1.5 shadow-md hover:border-slate-500 transition-all select-none">
               <span className="text-xs font-bold uppercase tracking-wider text-white">
-                FAST GAME
+                {t('fastGameLabel', 'FAST GAME')}
               </span>
               <input
                 type="checkbox"
@@ -176,6 +178,7 @@ export const GameStage = ({
               pendingSpinsCount={pendingSpinsCount}
               onOpenWheel={onOpenWheel}
               disabled={isDropping}
+              t={t}
             />
           </div>
         </div>
@@ -204,6 +207,8 @@ export const GameStage = ({
           onStopAutoDrop={onStopAutoDrop}
           lastWinCents={lastWinCents}
           currencySymbol={currencySymbol}
+          isBooting={isBooting}
+          t={t}
         />
       </div>
     </div>

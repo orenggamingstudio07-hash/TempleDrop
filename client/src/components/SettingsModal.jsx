@@ -25,6 +25,7 @@ export const SettingsModal = ({
   onOpenAuth,
   onLogout,
   launchSession = null,
+  t = (_k, fallback) => fallback || _k,
 }) => {
   if (!isOpen) return null;
 
@@ -89,7 +90,7 @@ export const SettingsModal = ({
           {/* Audio & Visual Preferences Card */}
           <div className="bg-[#0b121e]/80 rounded-2xl p-3.5 sm:p-4 border border-slate-800/90 space-y-3 shadow-inner">
             <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-1">
-              Game Preferences
+              {t('gamePreferences', 'Game Preferences')}
             </span>
 
             {/* Sound Effects */}
@@ -98,7 +99,7 @@ export const SettingsModal = ({
                 <div className="w-7 h-7 rounded-lg bg-slate-800/80 flex items-center justify-center text-slate-300">
                   <Volume2 className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-semibold text-slate-200">Sound Effects</span>
+                <span className="text-xs font-semibold text-slate-200">{t('soundEffects', 'Sound Effects')}</span>
               </div>
               <button
                 type="button"
@@ -132,7 +133,7 @@ export const SettingsModal = ({
                 <div className="w-7 h-7 rounded-lg bg-slate-800/80 flex items-center justify-center text-slate-300">
                   <Music className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-semibold text-slate-200">Temple Ambient Music</span>
+                <span className="text-xs font-semibold text-slate-200">{t('ambientMusic', 'Temple Ambient Music')}</span>
               </div>
               <button
                 type="button"
@@ -166,7 +167,7 @@ export const SettingsModal = ({
                 <div className="w-7 h-7 rounded-lg bg-slate-800/80 flex items-center justify-center text-amber-400">
                   <Zap className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-semibold text-slate-200">Fast Mode</span>
+                <span className="text-xs font-semibold text-slate-200">{t('fastMode', 'Fast Mode')}</span>
               </div>
               <button
                 type="button"
@@ -208,7 +209,7 @@ export const SettingsModal = ({
                 <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-amber-400">
                   <FileText className="w-4 h-4" />
                 </div>
-                <span>Game Rules & Limits</span>
+                <span>{t('gameRulesLimits', 'Game Rules & Limits')}</span>
               </div>
               <ChevronRight className="w-4 h-4 text-amber-400 transition-all" />
             </button>
@@ -225,7 +226,7 @@ export const SettingsModal = ({
                 <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/25 flex items-center justify-center text-amber-400">
                   <History className="w-4 h-4" />
                 </div>
-                <span>My Bet History</span>
+                <span>{t('myBetHistory', 'My Bet History')}</span>
               </div>
               <ChevronRight className="w-4 h-4 text-amber-400 transition-all" />
             </button>
@@ -248,7 +249,7 @@ export const SettingsModal = ({
                   }}
                 >
                   <LogOut className="w-4 h-4" />
-                  <span>Exit to Lobby</span>
+                  <span>{t('exitToLobby', 'Exit to Lobby')}</span>
                 </button>
               ) : null
             ) : !user || user.isGuest ? (
@@ -266,7 +267,7 @@ export const SettingsModal = ({
                 }}
               >
                 <UserIcon className="w-4 h-4 text-slate-950" />
-                <span>Save Progress / Sign In</span>
+                <span>{t('saveSignIn', 'Save Progress / Sign In')}</span>
               </button>
             ) : (
               <button
@@ -283,7 +284,7 @@ export const SettingsModal = ({
                 }}
               >
                 <LogOut className="w-4 h-4" />
-                <span>Logout</span>
+                <span>{t('logout', 'Logout')}</span>
               </button>
             )}
           </div>

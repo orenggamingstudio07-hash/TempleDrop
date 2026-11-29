@@ -21,7 +21,7 @@ function copyText(text) {
   return Promise.resolve();
 }
 
-export const HistoryModal = ({ isOpen, onClose }) => {
+export const HistoryModal = ({ isOpen, onClose, currencySymbol = '₹' }) => {
   const [historyItems, setHistoryItems] = useState([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -152,10 +152,10 @@ export const HistoryModal = ({ isOpen, onClose }) => {
                       </div>
                       <div className="flex flex-wrap items-center gap-x-1.5">
                         <span className="text-xs font-bold text-slate-200">
-                          {item.ballCount} balls @ {centsToCredits(item.betPerBallCents)} ₹
+                          {item.ballCount} balls @ {centsToCredits(item.betPerBallCents)} {currencySymbol}
                         </span>
                         <span className="text-[10px] text-slate-400">
-                          (Bet: {centsToCredits(item.totalBetCents)} ₹)
+                          (Bet: {centsToCredits(item.totalBetCents)} {currencySymbol})
                         </span>
                       </div>
                     </div>
@@ -163,7 +163,7 @@ export const HistoryModal = ({ isOpen, onClose }) => {
                     <div className="flex items-center space-x-2.5 shrink-0">
                       <div className="flex flex-col items-end">
                         <span className="text-xs font-mono font-bold text-slate-100">
-                          Win: +{centsToCredits(item.totalGrossPayoutCents)} ₹
+                          Win: +{centsToCredits(item.totalGrossPayoutCents)} {currencySymbol}
                         </span>
                         <span
                           className={`text-xs font-mono font-bold ${
@@ -171,7 +171,7 @@ export const HistoryModal = ({ isOpen, onClose }) => {
                           }`}
                         >
                           Net: {isNetPositive ? '+' : ''}
-                          {centsToCredits(item.netChangeCents)} ₹
+                          {centsToCredits(item.netChangeCents)} {currencySymbol}
                         </span>
                       </div>
                       {isExpanded ? (
@@ -188,19 +188,19 @@ export const HistoryModal = ({ isOpen, onClose }) => {
                         <div className="p-2 bg-slate-900 rounded-lg">
                           <span className="text-[10px] text-slate-400 uppercase">Board Payout</span>
                           <div className="font-bold font-mono text-slate-200">
-                            {centsToCredits(item.boardPayoutCents)} ₹
+                            {centsToCredits(item.boardPayoutCents)} {currencySymbol}
                           </div>
                         </div>
                         <div className="p-2 bg-slate-900 rounded-lg">
                           <span className="text-[10px] text-slate-400 uppercase">Wheel Payout</span>
                           <div className="font-bold font-mono text-slate-200">
-                            {centsToCredits(item.wheelPayoutCents)} ₹
+                            {centsToCredits(item.wheelPayoutCents)} {currencySymbol}
                           </div>
                         </div>
                         <div className="p-2 bg-slate-900 rounded-lg">
                           <span className="text-[10px] text-slate-400 uppercase">Bonus Payout</span>
                           <div className="font-bold font-mono text-slate-200">
-                            {centsToCredits(item.bonusPayoutCents)} ₹
+                            {centsToCredits(item.bonusPayoutCents)} {currencySymbol}
                           </div>
                         </div>
                       </div>

@@ -27,6 +27,8 @@ export const GameControls = ({
   onStopAutoDrop,
   lastWinCents = 0,
   currencySymbol = '₹',
+  isBooting = false,
+  t = (_k, fallback) => fallback || _k,
 }) => {
   const [showAutoDropdown, setShowAutoDropdown] = useState(false);
 
@@ -67,11 +69,12 @@ export const GameControls = ({
   const totalBetCents = betPerBallCents * ballCount;
   const isAutoPlaying = autoDropCount !== null;
   const isCountingDown = betCountdown !== null;
-  const isActionDisabled = isDropping;
+  const isActionDisabled = isDropping || isBooting;
+  const isAutoDisabled = isBooting || (isDropping && !isAutoPlaying);
 
   // Adaptive primary button state: Bonus Drop, Wheel Spin, Countdown Stop, or Standard BET
   let handlePrimaryAction = onDrop;
-  let primaryLabel = 'BET';
+  let primaryLabel = t('betButton', 'BET');
   let primaryBg = 'linear-gradient(180deg, #22c55e 0%, #15803d 100%)';
   let primaryBorder = '2px solid #4ade80';
   let primaryShadow = 'inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 4px 14px rgba(21, 128, 61, 0.55)';
@@ -139,14 +142,14 @@ export const GameControls = ({
               {/* BET */}
               <div className="flex items-center space-x-2">
                 <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                  BET :
+                  {t('betLabel', 'BET')} :
                 </span>
                 <div className="flex items-center space-x-1.5">
                   <span className="text-base xs:text-lg font-black font-mono text-white leading-none">
                     {centsToCredits(totalBetCents)}
                   </span>
-                  <div className="w-4 h-4 rounded-full bg-white flex items-center justify-center shadow-sm">
-                    <span className="text-[10px] font-black text-slate-900 leading-none">₹</span>
+                  <div className="min-w-4 h-4 px-0.5 rounded-full bg-white flex items-center justify-center shadow-sm">
+                    <span className="text-[9px] font-black text-slate-900 leading-none">{currencySymbol}</span>
                   </div>
                 </div>
               </div>
@@ -154,14 +157,14 @@ export const GameControls = ({
               {/* WIN */}
               <div className="flex items-center space-x-2">
                 <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                  WIN :
+                  {t('winLabel', 'WIN')} :
                 </span>
                 <div className="flex items-center space-x-1.5">
                   <span className="text-base xs:text-lg font-black font-mono text-white leading-none">
                     {centsToCredits(lastWinCents)}
                   </span>
-                  <div className="w-4 h-4 rounded-full bg-white flex items-center justify-center shadow-sm">
-                    <span className="text-[10px] font-black text-slate-900 leading-none">₹</span>
+                  <div className="min-w-4 h-4 px-0.5 rounded-full bg-white flex items-center justify-center shadow-sm">
+                    <span className="text-[9px] font-black text-slate-900 leading-none">{currencySymbol}</span>
                   </div>
                 </div>
               </div>
@@ -175,10 +178,11 @@ export const GameControls = ({
                 onOpenWheel={onOpenWheel}
                 disabled={isDropping}
                 hideLabel={true}
+                t={t}
               />
               <div className="flex items-center space-x-2.5">
                 <span className="text-xs font-bold uppercase tracking-wider text-white">
-                  FAST GAME
+                  {t('fastGameLabel', 'FAST GAME')}
                 </span>
                 <button
                   type="button"
@@ -207,7 +211,7 @@ export const GameControls = ({
             >
               <div className="flex flex-col">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-tight">
-                  BET PER BALL
+                  {t('betPerBall', 'BET PER BALL')}
                 </span>
                 <span className="text-xl xs:text-2xl font-black font-mono text-white leading-tight">
                   {centsToCredits(betPerBallCents)}
@@ -240,7 +244,7 @@ export const GameControls = ({
             >
               <div className="flex flex-col">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-tight">
-                  BALL PER DROP
+                  {t('ballPerDrop', 'BALL PER DROP')}
                 </span>
                 <span className="text-xl xs:text-2xl font-black font-mono text-white leading-tight">
                   {ballCount}
@@ -272,6 +276,7 @@ export const GameControls = ({
             {/* AUTO DROP Button (Order 2 on tall screens) */}
             <div className="tall-mobile-order-2 relative w-full">
               <button
+                disabled={isAutoDisabled}
                 onClick={() => {
                   soundManager.playButtonClick();
                   if (isAutoPlaying) {
@@ -280,7 +285,7 @@ export const GameControls = ({
                     setShowAutoDropdown(!showAutoDropdown);
                   }
                 }}
-                className={`w-full h-[60px] xs:h-[64px] tall-mobile-item rounded-[14px] flex items-center justify-center transition-all ${isAutoPlaying
+                className={`w-full h-[60px] xs:h-[64px] tall-mobile-item rounded-[14px] flex items-center justify-center transition-all disabled:opacity-40 disabled:cursor-not-allowed ${isAutoPlaying
                   ? 'bg-rose-950/80 border-2 border-rose-500 text-rose-300 shadow-[0_0_12px_rgba(244,63,94,0.4)] animate-pulse'
                   : 'text-slate-950 hover:brightness-110 active:scale-95'
                   }`}
@@ -369,14 +374,14 @@ export const GameControls = ({
             {/* BET */}
             <div className="flex flex-col text-left">
               <span className="text-[12px] font-bold text-slate-400 uppercase tracking-wider">
-                BET :
+                {t('betLabel', 'BET')} :
               </span>
               <div className="flex items-baseline space-x-1.5">
                 <span className="text-[22px] font-black font-mono text-white leading-tight">
                   {centsToCredits(totalBetCents)}
                 </span>
-                <div className="w-4 h-4 rounded-full bg-white flex items-center justify-center self-center shadow-sm">
-                  <span className="text-[10px] font-black text-slate-900 leading-none">₹</span>
+                <div className="min-w-4 h-4 px-0.5 rounded-full bg-white flex items-center justify-center self-center shadow-sm">
+                  <span className="text-[9px] font-black text-slate-900 leading-none">{currencySymbol}</span>
                 </div>
               </div>
             </div>
@@ -384,14 +389,14 @@ export const GameControls = ({
             {/* WIN */}
             <div className="flex flex-col text-left">
               <span className="text-[12px] font-bold text-slate-400 uppercase tracking-wider">
-                WIN :
+                {t('winLabel', 'WIN')} :
               </span>
               <div className="flex items-baseline space-x-1.5">
                 <span className="text-[22px] font-black font-mono text-white leading-tight">
                   {centsToCredits(lastWinCents)}
                 </span>
-                <div className="w-4 h-4 rounded-full bg-white flex items-center justify-center self-center shadow-sm">
-                  <span className="text-[10px] font-black text-slate-900 leading-none">₹</span>
+                <div className="min-w-4 h-4 px-0.5 rounded-full bg-white flex items-center justify-center self-center shadow-sm">
+                  <span className="text-[9px] font-black text-slate-900 leading-none">{currencySymbol}</span>
                 </div>
               </div>
             </div>
@@ -406,7 +411,7 @@ export const GameControls = ({
             >
               <div className="flex flex-col">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-tight">
-                  BET PER BALL
+                  {t('betPerBall', 'BET PER BALL')}
                 </span>
                 <span className="text-[20px] font-black font-mono text-white leading-tight">
                   {centsToCredits(betPerBallCents)}
@@ -440,7 +445,7 @@ export const GameControls = ({
             >
               <div className="flex flex-col">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-tight">
-                  BALL PER DROP
+                  {t('ballPerDrop', 'BALL PER DROP')}
                 </span>
                 <span className="text-[20px] font-black font-mono text-white leading-tight">
                   {ballCount}
@@ -470,6 +475,7 @@ export const GameControls = ({
             {/* AUTO DROP Button */}
             <div className="relative">
               <button
+                disabled={isAutoDisabled}
                 onClick={() => {
                   soundManager.playButtonClick();
                   if (isAutoPlaying) {
@@ -478,7 +484,7 @@ export const GameControls = ({
                     setShowAutoDropdown(!showAutoDropdown);
                   }
                 }}
-                className={`w-[62px] h-[58px] rounded-[14px] flex items-center justify-center transition-all ${isAutoPlaying
+                className={`w-[62px] h-[58px] rounded-[14px] flex items-center justify-center transition-all disabled:opacity-40 disabled:cursor-not-allowed ${isAutoPlaying
                   ? 'bg-rose-950/80 border-2 border-rose-500 text-rose-300 shadow-[0_0_12px_rgba(244,63,94,0.4)] animate-pulse'
                   : 'text-slate-950 hover:brightness-110 active:scale-95'
                   }`}

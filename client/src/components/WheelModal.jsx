@@ -214,10 +214,12 @@ export const WheelModal = ({
   onClose,
   onSpin,
   spinsRemaining,
+  currencySymbol = '₹',
 }) => {
   const canvasRef = useRef(null);
   const [isSpinning, setIsSpinning] = useState(false);
   const [spinResult, setSpinResult] = useState(null);
+  const [spinError, setSpinError] = useState(null);
 
   const currentRotationRef = useRef(0);
 
@@ -248,6 +250,7 @@ export const WheelModal = ({
     if (isSpinning) return;
     setIsSpinning(true);
     setSpinResult(null);
+    setSpinError(null);
     soundManager.playButtonClick();
 
     try {
@@ -298,8 +301,9 @@ export const WheelModal = ({
       };
 
       requestAnimationFrame(animateWheel);
-    } catch {
+    } catch (err) {
       setIsSpinning(false);
+      setSpinError(err?.message || 'Unable to complete spin. Please try again.');
     }
   };
 
@@ -393,7 +397,12 @@ export const WheelModal = ({
           />
         </div>
 
-        {/* Result Banner */}
+        {/* Result / Error Banner */}
+        {spinError && !spinResult && (
+          <div className="mt-2 px-4 py-2.5 rounded-xl w-full max-w-[320px] bg-rose-950/90 border border-rose-500/70 text-rose-200 text-xs font-bold text-center">
+            {spinError}
+          </div>
+        )}
         {spinResult && (
           <div
             className="mt-2 px-5 py-3 rounded-2xl w-full max-w-[320px] text-center animate-bounce"
@@ -418,14 +427,14 @@ export const WheelModal = ({
                   Won Multiplier
                 </span>
                 <span className="text-2xl font-black font-mono text-emerald-400">
-                  +{centsToCredits(spinResult.grossPayoutCents)} ₹
+                  +{centsToCredits(spinResult.grossPayoutCents)} {currencySymbol}
                 </span>
                 <span className="text-xs text-amber-300 font-bold">
                   ({spinResult.outcome.label} on bet per ball)
                 </span>
                 {spinResult.payoutCapReached && (
                   <span className="text-[10px] text-rose-400 mt-1 font-bold">
-                    Max Round Cap (5,000 ₹) Reached!
+                    Max Round Cap ({centsToCredits(GAME_CONFIG.PAYOUT_CAP_CENTS)} {currencySymbol}) Reached!
                   </span>
                 )}
               </div>

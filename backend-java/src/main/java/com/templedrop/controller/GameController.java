@@ -3,6 +3,7 @@ package com.templedrop.controller;
 import com.templedrop.config.GameConfig;
 import com.templedrop.dto.AdminDtos;
 import com.templedrop.dto.GameDtos;
+import com.templedrop.exception.ApiException;
 import com.templedrop.model.GameConfigVersionDocument;
 import com.templedrop.security.AuthenticatedUser;
 import com.templedrop.service.GameConfigService;
@@ -10,8 +11,12 @@ import com.templedrop.service.GameService;
 import com.templedrop.service.IdempotencyService;
 import com.templedrop.service.ProviderWalletBridgeService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,8 +26,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 @RestController
 @RequestMapping("/api/game")
@@ -31,17 +40,20 @@ public class GameController {
     private final IdempotencyService idempotencyService;
     private final ProviderWalletBridgeService providerWalletBridgeService;
     private final GameConfigService gameConfigService;
+    private final TransactionTemplate transactionTemplate;
 
     public GameController(
         GameService gameService,
         IdempotencyService idempotencyService,
         ProviderWalletBridgeService providerWalletBridgeService,
-        GameConfigService gameConfigService
+        GameConfigService gameConfigService,
+        PlatformTransactionManager transactionManager
     ) {
         this.gameService = gameService;
         this.idempotencyService = idempotencyService;
         this.providerWalletBridgeService = providerWalletBridgeService;
         this.gameConfigService = gameConfigService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     @GetMapping("/config")
@@ -101,7 +113,12 @@ public class GameController {
     }
 
     @GetMapping("/state")
-    public GameDtos.GameStateResponse getState(@AuthenticationPrincipal AuthenticatedUser authUser) {
+    public GameDtos.GameStateResponse getState(
+        @AuthenticationPrincipal AuthenticatedUser authUser,
+        @RequestHeader(value = "X-Launch-Token", required = false) String launchToken,
+        @RequestHeader(value = "X-Partner-Code", required = false) String partnerCode
+    ) {
+        syncLaunchWalletIfConfigured(authUser, launchToken, partnerCode);
         return gameService.getState(authUser.user(), authUser.userObjectId());
     }
 
@@ -112,6 +129,7 @@ public class GameController {
         @RequestHeader(value = "X-Launch-Token", required = false) String launchToken,
         @RequestHeader(value = "X-Partner-Code", required = false) String partnerCode,
         @RequestHeader(value = "X-Launch-Gid", required = false) String launchGid,
+        @RequestHeader(value = "X-Launch-User-Id", required = false) String launchUserId,
         @Valid @RequestBody GameDtos.DropRequest req
     ) {
         IdempotencyService.ExecutionResult<GameDtos.DropResponse> result = idempotencyService.execute(
@@ -121,43 +139,74 @@ public class GameController {
             req,
             GameDtos.DropResponse.class,
             () -> {
-                GameDtos.DropResponse dropRes = gameService.processDrop(authUser.userObjectId(), req);
-                if (launchToken != null && !launchToken.isBlank()
-                    && partnerCode != null && !partnerCode.isBlank()
-                    && providerWalletBridgeService.hasOperationsConfig(partnerCode)) {
-                    String tranId = (launchGid != null ? launchGid + "-" : "") + dropRes.roundId() + "-1";
-                    Long authBal = providerWalletBridgeService.settleOperationsTransfer(
-                        launchToken,
-                        partnerCode,
-                        launchGid,
-                        dropRes.totalBetCents(),
-                        dropRes.grossPayoutCents(),
-                        "spin",
-                        1,
-                        dropRes.roundId(),
-                        tranId
-                    );
-                    if (authBal != null) {
-                        return new GameDtos.DropResponse(
-                            dropRes.roundId(),
-                            dropRes.type(),
-                            dropRes.betPerBallCents(),
-                            dropRes.ballCount(),
-                            dropRes.totalBetCents(),
-                            dropRes.balls(),
-                            dropRes.grossPayoutCents(),
-                            dropRes.netPayoutCents(),
-                            dropRes.payoutCapReached(),
-                            authBal,
-                            dropRes.spinPoints(),
-                            dropRes.energyPoints(),
-                            dropRes.pendingFeatures(),
-                            dropRes.activeBonus(),
-                            dropRes.serverTime()
+                syncLaunchWalletIfConfigured(authUser, launchToken, partnerCode);
+                boolean opsLaunch = providerWalletBridgeService.isOperationsLaunch(launchToken, partnerCode);
+                String deterministicRoundId = (opsLaunch && idempotencyKey != null && !idempotencyKey.isBlank())
+                    ? buildDeterministicRoundId(authUser.userObjectId().toHexString(), idempotencyKey)
+                    : null;
+
+                AtomicReference<GameDtos.DropResponse> settledRef = new AtomicReference<>();
+                try {
+                    return transactionTemplate.execute(status -> {
+                        GameDtos.DropResponse dropRes = gameService.processDrop(
+                            authUser.userObjectId(),
+                            req,
+                            deterministicRoundId
                         );
+                        Long authBal = settleLaunchWalletIfConfigured(
+                            authUser,
+                            launchToken,
+                            partnerCode,
+                            launchUserId,
+                            launchGid,
+                            dropRes.totalBetCents(),
+                            dropRes.grossPayoutCents(),
+                            "spin",
+                            dropRes.roundId(),
+                            "1"
+                        );
+                        GameDtos.DropResponse finalRes = dropRes;
+                        if (authBal != null) {
+                            finalRes = new GameDtos.DropResponse(
+                                dropRes.roundId(),
+                                dropRes.type(),
+                                dropRes.betPerBallCents(),
+                                dropRes.ballCount(),
+                                dropRes.totalBetCents(),
+                                dropRes.balls(),
+                                dropRes.grossPayoutCents(),
+                                dropRes.netPayoutCents(),
+                                dropRes.payoutCapReached(),
+                                authBal,
+                                dropRes.spinPoints(),
+                                dropRes.energyPoints(),
+                                dropRes.pendingFeatures(),
+                                dropRes.activeBonus(),
+                                dropRes.serverTime()
+                            );
+                        }
+                        if (opsLaunch) {
+                            settledRef.set(finalRes);
+                        }
+                        return finalRes;
+                    });
+                } catch (TransactionException commitEx) {
+                    GameDtos.DropResponse aborted = settledRef.get();
+                    if (aborted != null && aborted.totalBetCents() > 0) {
+                        try {
+                            providerWalletBridgeService.refundOperationsTransfer(
+                                launchToken,
+                                partnerCode,
+                                launchGid,
+                                aborted.totalBetCents(),
+                                aborted.roundId()
+                            );
+                        } catch (Exception ignored) {
+                            // Best-effort abort refund
+                        }
                     }
+                    throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Round aborted during settlement commit");
                 }
-                return dropRes;
             }
         );
 
@@ -175,6 +224,7 @@ public class GameController {
         @RequestHeader(value = "X-Launch-Token", required = false) String launchToken,
         @RequestHeader(value = "X-Partner-Code", required = false) String partnerCode,
         @RequestHeader(value = "X-Launch-Gid", required = false) String launchGid,
+        @RequestHeader(value = "X-Launch-User-Id", required = false) String launchUserId,
         @RequestBody(required = false) Map<String, Object> body
     ) {
         IdempotencyService.ExecutionResult<GameDtos.SpinResponse> result = idempotencyService.execute(
@@ -183,39 +233,35 @@ public class GameController {
             idempotencyKey,
             body != null ? body : Map.of(),
             GameDtos.SpinResponse.class,
-            () -> {
+            () -> transactionTemplate.execute(status -> {
                 GameDtos.SpinResponse spinRes = gameService.spinWheel(authUser.userObjectId());
-                if (launchToken != null && !launchToken.isBlank()
-                    && partnerCode != null && !partnerCode.isBlank()
-                    && providerWalletBridgeService.hasOperationsConfig(partnerCode)) {
-                    String tranId = (launchGid != null ? launchGid + "-" : "") + spinRes.originRoundId() + "-fs-" + spinRes.featureId();
-                    Long authBal = providerWalletBridgeService.settleOperationsTransfer(
-                        launchToken,
-                        partnerCode,
-                        launchGid,
-                        0L,
-                        spinRes.grossPayoutCents(),
-                        "freespin",
-                        1,
+                Long authBal = settleLaunchWalletIfConfigured(
+                    authUser,
+                    launchToken,
+                    partnerCode,
+                    launchUserId,
+                    launchGid,
+                    0L,
+                    spinRes.grossPayoutCents(),
+                    "freespin",
+                    spinRes.originRoundId(),
+                    "fs-" + spinRes.featureId()
+                );
+                if (authBal != null) {
+                    return new GameDtos.SpinResponse(
+                        spinRes.featureId(),
                         spinRes.originRoundId(),
-                        tranId
+                        spinRes.outcome(),
+                        spinRes.angleTargetDegrees(),
+                        spinRes.grossPayoutCents(),
+                        spinRes.payoutCapReached(),
+                        authBal,
+                        spinRes.pendingFeatures(),
+                        spinRes.activeBonus()
                     );
-                    if (authBal != null) {
-                        return new GameDtos.SpinResponse(
-                            spinRes.featureId(),
-                            spinRes.originRoundId(),
-                            spinRes.outcome(),
-                            spinRes.angleTargetDegrees(),
-                            spinRes.grossPayoutCents(),
-                            spinRes.payoutCapReached(),
-                            authBal,
-                            spinRes.pendingFeatures(),
-                            spinRes.activeBonus()
-                        );
-                    }
                 }
                 return spinRes;
-            }
+            })
         );
 
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(result.statusCode());
@@ -229,6 +275,10 @@ public class GameController {
     public ResponseEntity<GameDtos.BonusDropResponse> bonusDrop(
         @AuthenticationPrincipal AuthenticatedUser authUser,
         @RequestHeader(value = "x-idempotency-key", required = false) String idempotencyKey,
+        @RequestHeader(value = "X-Launch-Token", required = false) String launchToken,
+        @RequestHeader(value = "X-Partner-Code", required = false) String partnerCode,
+        @RequestHeader(value = "X-Launch-Gid", required = false) String launchGid,
+        @RequestHeader(value = "X-Launch-User-Id", required = false) String launchUserId,
         @RequestBody(required = false) Map<String, Object> body
     ) {
         IdempotencyService.ExecutionResult<GameDtos.BonusDropResponse> result = idempotencyService.execute(
@@ -237,7 +287,42 @@ public class GameController {
             idempotencyKey,
             body != null ? body : Map.of(),
             GameDtos.BonusDropResponse.class,
-            () -> gameService.processBonusDrop(authUser.userObjectId())
+            () -> transactionTemplate.execute(status -> {
+                GameDtos.BonusDropResponse bonusRes = gameService.processBonusDrop(authUser.userObjectId());
+                int ballNum = Math.max(1, bonusRes.totalBallsGranted() - bonusRes.remainingBalls());
+                Long authBal = settleLaunchWalletIfConfigured(
+                    authUser,
+                    launchToken,
+                    partnerCode,
+                    launchUserId,
+                    launchGid,
+                    0L,
+                    bonusRes.grossPayoutCents(),
+                    "bonus",
+                    bonusRes.originRoundId(),
+                    "bn-" + ballNum
+                );
+                if (authBal != null) {
+                    return new GameDtos.BonusDropResponse(
+                        bonusRes.bonusSessionId(),
+                        bonusRes.originRoundId(),
+                        bonusRes.betPerBallCents(),
+                        bonusRes.ball(),
+                        bonusRes.additionalBallsGranted(),
+                        bonusRes.remainingBalls(),
+                        bonusRes.totalBallsGranted(),
+                        bonusRes.bonusEnergy(),
+                        bonusRes.accumulatedWinCents(),
+                        bonusRes.isCompleted(),
+                        bonusRes.grossPayoutCents(),
+                        bonusRes.payoutCapReached(),
+                        authBal,
+                        bonusRes.pendingFeatures(),
+                        bonusRes.activeBonus()
+                    );
+                }
+                return bonusRes;
+            })
         );
 
         ResponseEntity.BodyBuilder builder = ResponseEntity.status(result.statusCode());
@@ -248,8 +333,68 @@ public class GameController {
     }
 
     @PostMapping("/wallet/refill")
-    public GameDtos.RefillResponse refill(@AuthenticationPrincipal AuthenticatedUser authUser) {
+    public GameDtos.RefillResponse refill(
+        @AuthenticationPrincipal AuthenticatedUser authUser,
+        @RequestHeader(value = "X-Launch-Token", required = false) String launchToken
+    ) {
+        if (launchToken != null && !launchToken.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Demo refill is disabled during operator sessions");
+        }
         return gameService.refillWallet(authUser.userObjectId());
+    }
+
+    private void syncLaunchWalletIfConfigured(AuthenticatedUser authUser, String launchToken, String partnerCode) {
+        if (!providerWalletBridgeService.isOperationsLaunch(launchToken, partnerCode)) {
+            return;
+        }
+        Long authBal = providerWalletBridgeService.fetchOperationsBalance(launchToken, partnerCode);
+        if (authBal != null) {
+            gameService.syncAuthoritativeBalance(authUser.userObjectId(), authBal);
+        }
+    }
+
+    private Long settleLaunchWalletIfConfigured(
+        AuthenticatedUser authUser,
+        String launchToken,
+        String partnerCode,
+        String launchUserId,
+        String launchGid,
+        long betCents,
+        long winCents,
+        String gameType,
+        String roundId,
+        String tranSuffix
+    ) {
+        if (!providerWalletBridgeService.isOperationsLaunch(launchToken, partnerCode)) {
+            return null;
+        }
+        String tranId = ProviderWalletBridgeService.buildTransactionId(launchGid, roundId, tranSuffix);
+        Long authBal = providerWalletBridgeService.settleOperationsTransfer(
+            launchToken,
+            partnerCode,
+            launchUserId,
+            launchGid,
+            betCents,
+            winCents,
+            gameType,
+            1,
+            roundId,
+            tranId
+        );
+        if (authBal != null) {
+            gameService.syncAuthoritativeBalance(authUser.userObjectId(), authBal);
+        }
+        return authBal;
+    }
+
+    private static String buildDeterministicRoundId(String userIdHex, String idempotencyKey) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest((userIdHex + ":" + idempotencyKey).getBytes(StandardCharsets.UTF_8));
+            return "rnd_" + HexFormat.of().formatHex(digest).substring(0, 16);
+        } catch (Exception e) {
+            return "rnd_" + Integer.toHexString((userIdHex + ":" + idempotencyKey).hashCode());
+        }
     }
 
     @GetMapping("/history")
@@ -297,14 +442,25 @@ public class GameController {
 
     @PostMapping("/launch/wallet/balance")
     public Map<String, Object> getOperationsWalletBalance(@RequestBody Map<String, Object> body) {
-        String partnerCode = body.get("partnerCode") != null ? String.valueOf(body.get("partnerCode")) : null;
-        return providerWalletBridgeService.callOperationsWallet("/balance", partnerCode, body);
+        String token = body.get("token") != null ? String.valueOf(body.get("token")) : "";
+        String partnerCode = body.get("partnerCode") != null
+            ? String.valueOf(body.get("partnerCode"))
+            : (body.get("partner_code") != null ? String.valueOf(body.get("partner_code")) : "");
+        if (token.isBlank() || partnerCode.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "token and partner_code are required");
+        }
+        Long balanceCents = providerWalletBridgeService.fetchOperationsBalance(token, partnerCode);
+        return balanceCents != null
+            ? Map.of("status", true, "authoritativeBalanceCents", balanceCents, "balance", balanceCents / 100.0)
+            : Map.of("status", true);
     }
 
     @PostMapping("/launch/wallet/refund")
     public Map<String, Object> refundOperationsRound(@RequestBody Map<String, Object> body) {
         String token = body.get("token") != null ? String.valueOf(body.get("token")) : "";
-        String partnerCode = body.get("partnerCode") != null ? String.valueOf(body.get("partnerCode")) : null;
+        String partnerCode = body.get("partnerCode") != null
+            ? String.valueOf(body.get("partnerCode"))
+            : (body.get("partner_code") != null ? String.valueOf(body.get("partner_code")) : null);
         String gid = body.get("gid") != null ? String.valueOf(body.get("gid")) : null;
         long betCents = body.get("betCents") instanceof Number n ? n.longValue() : 0L;
         String roundId = body.get("roundId") != null ? String.valueOf(body.get("roundId")) : "";

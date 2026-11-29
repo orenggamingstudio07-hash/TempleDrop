@@ -30,7 +30,7 @@ function copyText(text) {
  * - Bumper energy hits and spin points earned
  * - Updated wallet balance
  */
-export const BetResultModal = ({ isOpen, onClose, resultData }) => {
+export const BetResultModal = ({ isOpen, onClose, resultData, currencySymbol = '₹' }) => {
   const [copiedId, setCopiedId] = useState(null);
 
   const {
@@ -170,7 +170,7 @@ export const BetResultModal = ({ isOpen, onClose, resultData }) => {
               {centsToCredits(effectiveNetCents)}
             </span>
             <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-              {GAME_CONFIG.CURRENCY_SYMBOL}
+              {currencySymbol}
             </span>
           </div>
 
@@ -186,7 +186,7 @@ export const BetResultModal = ({ isOpen, onClose, resultData }) => {
 
           {!isAutoSummary && payoutCapReached && (
             <div className="mt-1.5 text-[10px] font-bold text-amber-300 bg-amber-950/60 border border-amber-600/50 px-2.5 py-0.5 rounded-lg">
-              Payout cap of {centsToCredits(GAME_CONFIG.PAYOUT_CAP_CENTS)} {GAME_CONFIG.CURRENCY_SYMBOL} reached!
+              Payout cap of {centsToCredits(GAME_CONFIG.PAYOUT_CAP_CENTS)} {currencySymbol} reached!
             </div>
           )}
         </div>
@@ -212,19 +212,19 @@ export const BetResultModal = ({ isOpen, onClose, resultData }) => {
                   <tr>
                     <td className="px-3 py-1.5 text-slate-400">Total Wagered</td>
                     <td className="px-3 py-1.5 text-right font-mono font-bold text-slate-200">
-                      {centsToCredits(summaryTotals.totalWager)} {GAME_CONFIG.CURRENCY_SYMBOL}
+                      {centsToCredits(summaryTotals.totalWager)} {currencySymbol}
                     </td>
                   </tr>
                   <tr>
                     <td className="px-3 py-1.5 text-slate-400">Total Payout</td>
                     <td className="px-3 py-1.5 text-right font-mono font-bold text-emerald-300">
-                      {centsToCredits(summaryTotals.totalGross)} {GAME_CONFIG.CURRENCY_SYMBOL}
+                      {centsToCredits(summaryTotals.totalGross)} {currencySymbol}
                     </td>
                   </tr>
                   <tr>
                     <td className="px-3 py-1.5 text-slate-400">New Balance</td>
                     <td className="px-3 py-1.5 text-right font-mono font-bold text-amber-300">
-                      {centsToCredits(summaryTotals.finalBalance)} {GAME_CONFIG.CURRENCY_SYMBOL}
+                      {centsToCredits(summaryTotals.finalBalance)} {currencySymbol}
                     </td>
                   </tr>
                 </tbody>
@@ -328,7 +328,7 @@ export const BetResultModal = ({ isOpen, onClose, resultData }) => {
                   <tr>
                     <td className="px-3 py-1.5 text-slate-400">Bet Per Ball</td>
                     <td className="px-3 py-1.5 text-right font-mono font-semibold text-slate-200">
-                      {centsToCredits(betPerBallCents)} {GAME_CONFIG.CURRENCY_SYMBOL}
+                      {centsToCredits(betPerBallCents)} {currencySymbol}
                     </td>
                   </tr>
                   <tr>
@@ -340,20 +340,20 @@ export const BetResultModal = ({ isOpen, onClose, resultData }) => {
                   <tr>
                     <td className="px-3 py-1.5 text-slate-400">Total Wager</td>
                     <td className="px-3 py-1.5 text-right font-mono font-semibold text-slate-200">
-                      {centsToCredits(totalBetCents)} {GAME_CONFIG.CURRENCY_SYMBOL}
+                      {centsToCredits(totalBetCents)} {currencySymbol}
                     </td>
                   </tr>
                   <tr>
                     <td className="px-3 py-1.5 text-slate-400">Gross Payout</td>
                     <td className="px-3 py-1.5 text-right font-mono font-bold text-emerald-400">
-                      {centsToCredits(grossPayoutCents)} {GAME_CONFIG.CURRENCY_SYMBOL}
+                      {centsToCredits(grossPayoutCents)} {currencySymbol}
                     </td>
                   </tr>
                   {walletBalanceCents !== undefined && (
                     <tr className="bg-[#0b1322]/50">
                       <td className="px-3 py-1.5 text-slate-300 font-medium">New Wallet Balance</td>
                       <td className="px-3 py-1.5 text-right font-mono font-black text-amber-300">
-                        {centsToCredits(walletBalanceCents)} {GAME_CONFIG.CURRENCY_SYMBOL}
+                        {centsToCredits(walletBalanceCents)} {currencySymbol}
                       </td>
                     </tr>
                   )}
@@ -387,7 +387,7 @@ export const BetResultModal = ({ isOpen, onClose, resultData }) => {
                           × {s.count}
                         </td>
                         <td className="px-3 py-1.5 text-right font-mono font-semibold text-emerald-400">
-                          {s.totalPayoutCents > 0 ? `${centsToCredits(s.totalPayoutCents)} ${GAME_CONFIG.CURRENCY_SYMBOL}` : '—'}
+                          {s.totalPayoutCents > 0 ? `${centsToCredits(s.totalPayoutCents)} ${currencySymbol}` : '—'}
                         </td>
                       </tr>
                     ))}

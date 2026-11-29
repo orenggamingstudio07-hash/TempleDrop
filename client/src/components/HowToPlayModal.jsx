@@ -6,6 +6,7 @@ export const HowToPlayModal = ({
   isOpen,
   onClose,
   initialDontShowAgain,
+  currencySymbol = '₹',
 }) => {
   const [dontShowAgain, setDontShowAgain] = useState(initialDontShowAgain);
 
@@ -15,7 +16,7 @@ export const HowToPlayModal = ({
     {
       num: 1,
       title: 'Choose your Bet & Ball Count',
-      desc: 'Select your bet per ball (0.50 to 50 ₹) and number of balls per drop (10 to 50), then press BET.',
+      desc: `Select your bet per ball (0.50 to 50 ${currencySymbol}) and number of balls per drop (10 to 50), then press BET.`,
       icon: <Sparkles className="w-4 h-4 text-amber-400" />,
     },
     {
@@ -44,8 +45,8 @@ export const HowToPlayModal = ({
     },
     {
       num: 6,
-      title: 'Demo Credits & Payout Cap',
-      desc: 'All credits are demo tokens. Combined payouts per paid round are capped at 5,000 ₹. Free refills are available below 0.50 ₹!',
+      title: 'Credits & Payout Cap',
+      desc: `Combined payouts per paid round are capped at 5,000 ${currencySymbol}. Demo refills are available in guest mode below 0.50 ${currencySymbol}!`,
       icon: <ShieldAlert className="w-4 h-4 text-rose-400" />,
     },
   ];

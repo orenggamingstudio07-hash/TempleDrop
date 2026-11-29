@@ -58,6 +58,28 @@ public class WalletService {
         });
     }
 
+    /**
+     * Aligns local mirror wallet balance to the authoritative operations wallet balance.
+     */
+    public WalletDocument syncAuthoritativeBalance(ObjectId userId, long authoritativeBalanceCents) {
+        long clamped = Math.max(0L, authoritativeBalanceCents);
+        WalletDocument wallet = getWallet(userId);
+        if (wallet.getBalanceCents() == clamped) {
+            return wallet;
+        }
+        Query query = new Query(Criteria.where("userId").is(userId));
+        Update update = new Update()
+            .set("balanceCents", clamped)
+            .inc("version", 1L);
+        WalletDocument updated = mongoTemplate.findAndModify(
+            query,
+            update,
+            FindAndModifyOptions.options().returnNew(true),
+            WalletDocument.class
+        );
+        return updated != null ? updated : getWallet(userId);
+    }
+
     public WalletDocument debitBet(ObjectId userId, long betCents, String roundId) {
         if (betCents <= 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Bet amount must be greater than zero");

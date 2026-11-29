@@ -100,6 +100,11 @@ public class GameService {
 
     @Transactional
     public GameDtos.DropResponse processDrop(ObjectId userId, GameDtos.DropRequest req) {
+        return processDrop(userId, req, null);
+    }
+
+    @Transactional
+    public GameDtos.DropResponse processDrop(ObjectId userId, GameDtos.DropRequest req, String explicitRoundId) {
         GameConfigVersionDocument cfg = gameConfigService.getPublishedConfig();
         if (!cfg.isGameEnabled()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Game is currently paused by administrator.");
@@ -141,9 +146,14 @@ public class GameService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "An active bonus game is in progress. Please complete all bonus balls first.");
         }
 
-        byte[] randBytes = new byte[4];
-        secureRandom.nextBytes(randBytes);
-        String roundId = "round_" + System.currentTimeMillis() + "_" + HexFormat.of().formatHex(randBytes);
+        String roundId;
+        if (explicitRoundId != null && !explicitRoundId.isBlank()) {
+            roundId = explicitRoundId.trim();
+        } else {
+            byte[] randBytes = new byte[4];
+            secureRandom.nextBytes(randBytes);
+            roundId = "round_" + System.currentTimeMillis() + "_" + HexFormat.of().formatHex(randBytes);
+        }
 
         WalletDocument updatedWallet = walletService.debitBet(userId, totalBetCents, roundId);
 
@@ -390,6 +400,10 @@ public class GameService {
             remainingPending,
             nextActiveBonus
         );
+    }
+
+    public void syncAuthoritativeBalance(ObjectId userId, long authoritativeBalanceCents) {
+        walletService.syncAuthoritativeBalance(userId, authoritativeBalanceCents);
     }
 
     public GameDtos.RefillResponse refillWallet(ObjectId userId) {
