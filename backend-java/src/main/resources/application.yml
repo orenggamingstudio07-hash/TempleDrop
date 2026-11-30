@@ -24,6 +24,6 @@ app:
   serve-static: ${SERVE_CLIENT_DIST:true}
   admin-username: ${ADMIN_USERNAME}
   admin-password: ${ADMIN_PASSWORD}
-  ops-enabled: ${OPS_ENABLED:false}
+  ops-enabled: ${OPS_ENABLED:true}
   operations-api-url: ${OPERATIONS_API_URL:${PROVIDER_API_URL:}}
   internal-service-key: ${INTERNAL_SERVICE_KEY:${GAME_SERVER_API_KEY:}}
