@@ -62,16 +62,10 @@ export const App = () => {
   const pendingDropSettlementRef = useRef(null);
   const settlementFallbackTimerRef = useRef(null);
 
-  const syncWalletBalance = useCallback(
-    (balanceCents) => {
-      if (typeof balanceCents !== 'number') return;
-      setWallet((prev) => ({ ...prev, balanceCents }));
-      queryClient.setQueryData(['gameState'], (old) =>
-        old ? { ...old, wallet: { ...(old.wallet || {}), balanceCents } } : old
-      );
-    },
-    [queryClient]
-  );
+  const syncWalletBalance = useCallback((balanceCents) => {
+    if (typeof balanceCents !== 'number') return;
+    setWallet((prev) => ({ ...prev, balanceCents }));
+  }, []);
 
   const [autoDropCount, setAutoDropCount] = useState(null);
   const autoDropCountRef = useRef(null);
