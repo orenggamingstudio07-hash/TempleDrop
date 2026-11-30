@@ -48,6 +48,8 @@ export const App = () => {
   const [reducedMotion, setReducedMotion] = useState(false);
 
   const [isDropping, setIsDropping] = useState(false);
+  const isDroppingRef = useRef(false);
+  isDroppingRef.current = isDropping;
   const [betCountdown, setBetCountdown] = useState(null);
   const betCountdownTimerRef = useRef(null);
   const [ballsToAnimate, setBallsToAnimate] = useState(null);
@@ -58,6 +60,18 @@ export const App = () => {
   const [opsEnabled, setOpsEnabled] = useState(false);
   const [launchBootReady, setLaunchBootReady] = useState(() => !Boolean(launchSession?.token));
   const pendingDropSettlementRef = useRef(null);
+  const settlementFallbackTimerRef = useRef(null);
+
+  const syncWalletBalance = useCallback(
+    (balanceCents) => {
+      if (typeof balanceCents !== 'number') return;
+      setWallet((prev) => ({ ...prev, balanceCents }));
+      queryClient.setQueryData(['gameState'], (old) =>
+        old ? { ...old, wallet: { ...(old.wallet || {}), balanceCents } } : old
+      );
+    },
+    [queryClient]
+  );
 
   const [autoDropCount, setAutoDropCount] = useState(null);
   const autoDropCountRef = useRef(null);
@@ -97,26 +111,11 @@ export const App = () => {
         setOpsEnabled(res.opsEnabled);
       }
       if (typeof res?.authoritativeBalanceCents === 'number') {
-        setWallet((prev) => ({ ...prev, balanceCents: res.authoritativeBalanceCents }));
+        syncWalletBalance(res.authoritativeBalanceCents);
         setLaunchBootReady(true);
       }
     });
   }, []);
-
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (document.hidden && autoDropCountRef.current !== null) {
-        stopAutoDrop();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibility);
-      if (autoDropTimerRef.current) {
-        clearTimeout(autoDropTimerRef.current);
-      }
-    };
-  }, [stopAutoDrop]);
 
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [showGameRules, setShowGameRules] = useState(false);
@@ -181,7 +180,9 @@ export const App = () => {
   useEffect(() => {
     if (!gameState) return;
     setUser(gameState.user);
-    setWallet(gameState.wallet);
+    if (!isDroppingRef.current && !pendingDropSettlementRef.current) {
+      setWallet(gameState.wallet);
+    }
     setLaunchBootReady(true);
     setSpinPoints(gameState.spinPoints);
     setEnergyPoints(gameState.energyPoints);
@@ -201,6 +202,40 @@ export const App = () => {
     }
     api.fetchCsrfToken();
   }, [gameState]);
+
+  useEffect(() => {
+    const syncOnResume = () => {
+      if (document.hidden) {
+        if (autoDropCountRef.current !== null) {
+          stopAutoDrop();
+        }
+        if (pendingDropSettlementRef.current) {
+          handleAnimationCompleteRef.current();
+        }
+      } else if (
+        !isDroppingRef.current &&
+        !pendingDropSettlementRef.current &&
+        betCountdown === null &&
+        !showWheel &&
+        !sessionExpired &&
+        launchBootReady
+      ) {
+        refetchGameState();
+      }
+    };
+    document.addEventListener('visibilitychange', syncOnResume);
+    window.addEventListener('focus', syncOnResume);
+    return () => {
+      document.removeEventListener('visibilitychange', syncOnResume);
+      window.removeEventListener('focus', syncOnResume);
+      if (autoDropTimerRef.current) {
+        clearTimeout(autoDropTimerRef.current);
+      }
+      if (settlementFallbackTimerRef.current) {
+        clearTimeout(settlementFallbackTimerRef.current);
+      }
+    };
+  }, [stopAutoDrop, betCountdown, showWheel, sessionExpired, launchBootReady, refetchGameState]);
 
   useEffect(() => {
     if (!showIntro && preferences.musicEnabled && !soundManager.isMusicPlaying) {
@@ -269,6 +304,14 @@ export const App = () => {
         betAmount: totalBetCents / 100,
       });
       pendingDropSettlementRef.current = dropRes;
+      if (settlementFallbackTimerRef.current) {
+        clearTimeout(settlementFallbackTimerRef.current);
+      }
+      settlementFallbackTimerRef.current = setTimeout(() => {
+        if (pendingDropSettlementRef.current) {
+          handleAnimationCompleteRef.current();
+        }
+      }, 8000);
       setBallsToAnimate(dropRes.balls);
     } catch (err) {
       setWallet((prev) => ({ ...prev, balanceCents: prevBalance }));
@@ -366,6 +409,14 @@ export const App = () => {
     try {
       const res = await api.postBonusDrop();
       pendingDropSettlementRef.current = res;
+      if (settlementFallbackTimerRef.current) {
+        clearTimeout(settlementFallbackTimerRef.current);
+      }
+      settlementFallbackTimerRef.current = setTimeout(() => {
+        if (pendingDropSettlementRef.current) {
+          handleAnimationCompleteRef.current();
+        }
+      }, 8000);
       setBallsToAnimate([res.ball]);
     } catch (err) {
       setIsDropping(false);
@@ -381,8 +432,17 @@ export const App = () => {
     }
   };
 
+  const handleBonusDropRef = useRef(handleBonusDrop);
+  useEffect(() => {
+    handleBonusDropRef.current = handleBonusDrop;
+  });
+
   // Called when all dropped balls settle at the bottom
   const handleAnimationComplete = useCallback(() => {
+    if (settlementFallbackTimerRef.current) {
+      clearTimeout(settlementFallbackTimerRef.current);
+      settlementFallbackTimerRef.current = null;
+    }
     setIsDropping(false);
 
     if (pendingDropSettlementRef.current) {
@@ -399,7 +459,7 @@ export const App = () => {
       }
 
       if (data.walletBalanceCents !== undefined) {
-        setWallet((prev) => ({ ...prev, balanceCents: data.walletBalanceCents }));
+        syncWalletBalance(data.walletBalanceCents);
       }
       if (data.grossPayoutCents !== undefined) {
         setLastWinCents(data.grossPayoutCents);
@@ -483,16 +543,21 @@ export const App = () => {
       // Handle auto play bonus loop
       if (autoPlayBonus && data.activeBonus && data.activeBonus.remainingBalls > 0) {
         setTimeout(() => {
-          handleBonusDrop();
+          handleBonusDropRef.current();
         }, fastMode ? 100 : 350);
       }
     }
-  }, [autoPlayBonus, betPerBallCents, ballCount, fastMode, handleBonusDrop, stopAutoDrop]);
+  }, [autoPlayBonus, betPerBallCents, ballCount, fastMode, stopAutoDrop, syncWalletBalance]);
+
+  const handleAnimationCompleteRef = useRef(handleAnimationComplete);
+  useEffect(() => {
+    handleAnimationCompleteRef.current = handleAnimationComplete;
+  });
 
   const handleSpinWheel = async () => {
     try {
       const res = await api.postSpin();
-      setWallet((prev) => ({ ...prev, balanceCents: res.walletBalanceCents }));
+      syncWalletBalance(res.walletBalanceCents);
       setPendingFeatures(res.pendingFeatures);
       setActiveBonus(res.activeBonus);
       setLastWinCents(res.grossPayoutCents);
@@ -521,7 +586,7 @@ export const App = () => {
   const handleRefill = async () => {
     try {
       const res = await api.refillWallet();
-      setWallet((prev) => ({ ...prev, balanceCents: res.wallet.balanceCents }));
+      syncWalletBalance(res.wallet.balanceCents);
       alert('Your wallet has been refilled with 10,000 demo credits!');
     } catch (err) {
       alert(err.message || 'Refill failed');
@@ -754,7 +819,11 @@ export const App = () => {
         onClose={() => setShowAuth(false)}
         onAuthSuccess={(data) => {
           setUser(data.user);
-          setWallet(data.wallet);
+          if (data.wallet?.balanceCents !== undefined) {
+            syncWalletBalance(data.wallet.balanceCents);
+          } else {
+            setWallet(data.wallet);
+          }
           queryClient.invalidateQueries({ queryKey: ['gameState'] });
         }}
       />

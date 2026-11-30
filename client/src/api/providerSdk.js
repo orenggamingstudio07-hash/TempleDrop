@@ -50,7 +50,6 @@ export function isSessionExpiredError(err) {
   if (!err) return false;
   const msg = String(err.message || err).toUpperCase();
   return (
-    err.status === 401 ||
     msg.includes('SESSION_EXPIRED') ||
     msg.includes('ERR-0011') ||
     msg.includes('ERR-0012') ||
@@ -108,6 +107,7 @@ class ProviderSdkBridge {
     this.authoritativeBalanceCents = null;
     this.opsEnabled = false;
     this.initialized = false;
+    this.initPromise = null;
     this.tableCreated = false;
     this.activeRoundId = null;
   }
@@ -148,10 +148,17 @@ class ProviderSdkBridge {
   }
 
   async initIfPresent() {
-    if (this.initialized || !this.hasSessionTokenInUrl()) {
+    if (!this.hasSessionTokenInUrl()) {
       return null;
     }
+    if (this.initPromise) {
+      return this.initPromise;
+    }
+    this.initPromise = this._doInitIfPresent();
+    return this.initPromise;
+  }
 
+  async _doInitIfPresent() {
     const launch = this.getLaunchSession();
     let sessionExpired = false;
     if (launch?.token) {

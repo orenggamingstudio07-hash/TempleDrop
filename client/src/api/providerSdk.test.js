@@ -42,8 +42,8 @@ describe('Launch & Boot providerSdk helpers', () => {
     expect(getCurrencySymbol('MYR')).toBe('RM');
   });
 
-  it('detects 401 and operations ERR-0011..0013 expired sessions', () => {
-    expect(isSessionExpiredError({ status: 401, message: 'Unauthorized' })).toBe(true);
+  it('detects operations ERR-0011..0013 and SESSION_EXPIRED without flagging unauthenticated guest 401', () => {
+    expect(isSessionExpiredError({ status: 401, message: 'Authentication required' })).toBe(false);
     expect(isSessionExpiredError(new Error('SESSION_EXPIRED: token expired'))).toBe(true);
     expect(isSessionExpiredError(new Error('ERR-0012 invalid token'))).toBe(true);
     expect(isSessionExpiredError(new Error('Insufficient credits'))).toBe(false);
