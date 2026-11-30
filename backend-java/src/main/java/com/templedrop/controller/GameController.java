@@ -161,11 +161,43 @@ public class GameController {
                             launchUserId,
                             launchGid,
                             dropRes.totalBetCents(),
-                            dropRes.grossPayoutCents(),
+                            0L,
                             "spin",
                             dropRes.roundId(),
                             "1"
                         );
+                        if (opsLaunch && dropRes.grossPayoutCents() > 0) {
+                            try {
+                                Long winBal = settleLaunchWalletIfConfigured(
+                                    authUser,
+                                    launchToken,
+                                    partnerCode,
+                                    launchUserId,
+                                    launchGid,
+                                    0L,
+                                    dropRes.grossPayoutCents(),
+                                    "spin",
+                                    dropRes.roundId(),
+                                    "2"
+                                );
+                                if (winBal != null) {
+                                    authBal = winBal;
+                                }
+                            } catch (RuntimeException winEx) {
+                                try {
+                                    providerWalletBridgeService.refundOperationsTransfer(
+                                        launchToken,
+                                        partnerCode,
+                                        launchGid,
+                                        dropRes.totalBetCents(),
+                                        dropRes.roundId()
+                                    );
+                                } catch (Exception ignored) {
+                                    // Best-effort abort refund if win credit fails
+                                }
+                                throw winEx;
+                            }
+                        }
                         GameDtos.DropResponse finalRes = dropRes;
                         if (authBal != null) {
                             finalRes = new GameDtos.DropResponse(
